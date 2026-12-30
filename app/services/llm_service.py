@@ -1,4 +1,3 @@
-
 from langchain_ollama import ChatOllama
 
 from app.config import settings
@@ -20,9 +19,7 @@ class LLMService:
             raise ValueError("OLLAMA_BASE_URL cannot be empty.")
 
         self.llm = ChatOllama(
-            model=self.model_name,
-            base_url=self.base_url,
-            temperature=0
+            model=self.model_name, base_url=self.base_url, temperature=0
         )
 
     def generate_response(self, prompt: str) -> str:
@@ -38,9 +35,7 @@ class LLMService:
                 )
 
             if not response.content.strip():
-                raise LLMServiceError(
-                    "The model returned an empty response."
-                )
+                raise LLMServiceError("The model returned an empty response.")
 
             return response.content
 

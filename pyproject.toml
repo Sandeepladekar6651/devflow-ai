@@ -1,0 +1,16 @@
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+
+[tool.ruff.lint]
+select = [
+    "E",   # Pycodestyle errors
+    "F",   # Pyflakes errors
+    "I",   # Import sorting
+    "B",   # Common bugs
+]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"

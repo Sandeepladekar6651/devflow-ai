@@ -1,11 +1,8 @@
-import pytest
-
 from unittest.mock import MagicMock, patch
 
-from app.services.llm_service import (
-    LLMService,
-    LLMServiceError
-)
+import pytest
+
+from app.services.llm_service import LLMService, LLMServiceError
 
 
 def test_llm_response():
@@ -38,17 +35,12 @@ def test_whitespace_prompt():
 def test_ollama_connection_error():
     with patch("app.services.llm_service.ChatOllama") as mock_chat:
         mock_llm = MagicMock()
-        mock_llm.invoke.side_effect = ConnectionError(
-            "Ollama is unavailable"
-        )
+        mock_llm.invoke.side_effect = ConnectionError("Ollama is unavailable")
         mock_chat.return_value = mock_llm
 
         llm_service = LLMService()
 
-        with pytest.raises(
-            LLMServiceError,
-            match="Failed to generate response"
-        ):
+        with pytest.raises(LLMServiceError, match="Failed to generate response"):
             llm_service.generate_response("Hello")
 
 
@@ -64,8 +56,5 @@ def test_empty_model_response():
 
         llm_service = LLMService()
 
-        with pytest.raises(
-            LLMServiceError,
-            match="empty response"
-        ):
+        with pytest.raises(LLMServiceError, match="empty response"):
             llm_service.generate_response("Hello")
