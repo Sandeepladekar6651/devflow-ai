@@ -1,4 +1,3 @@
-
 import pytest
 
 from app.config import Settings
@@ -45,7 +44,10 @@ def test_unsupported_provider(monkeypatch):
 def test_invalid_ollama_url(monkeypatch):
     monkeypatch.setenv("OLLAMA_BASE_URL", "invalid-url")
 
-    with pytest.raises(ValueError, match="must start with http"):
+    with pytest.raises(
+        ValueError,
+        match="must use HTTP or HTTPS"
+    ):
         Settings()
 
 
@@ -55,3 +57,26 @@ def test_provider_name_normalization(monkeypatch):
     settings = Settings()
 
     assert settings.llm_provider == "ollama"
+
+
+def test_ollama_url_without_hostname(monkeypatch):
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://")
+
+    with pytest.raises(
+        ValueError,
+        match="must contain a valid hostname"
+    ):
+        Settings()
+
+
+def test_unsupported_url_scheme(monkeypatch):
+    monkeypatch.setenv(
+        "OLLAMA_BASE_URL",
+        "ftp://localhost"
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="must use HTTP or HTTPS"
+    ):
+        Settings()

@@ -1,6 +1,5 @@
-
 import os
-
+from urllib.parse import urlparse
 from dotenv import load_dotenv
 
 
@@ -51,11 +50,16 @@ class Settings:
         if not self.ollama_model.strip():
             raise ValueError("OLLAMA_MODEL cannot be empty.")
 
-        if not self.ollama_base_url.startswith(
-            ("http://", "https://")
-        ):
+        parsed_url = urlparse(self.ollama_base_url)
+
+        if parsed_url.scheme not in ("http", "https"):
             raise ValueError(
-                "OLLAMA_BASE_URL must start with http:// or https://."
+                "OLLAMA_BASE_URL must use HTTP or HTTPS."
+            )
+
+        if not parsed_url.netloc:
+            raise ValueError(
+                "OLLAMA_BASE_URL must contain a valid hostname."
             )
 
 
