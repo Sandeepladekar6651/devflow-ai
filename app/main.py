@@ -18,8 +18,29 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title=settings.app_name,
-    description="Multi-Agent Autonomous Software Development and Code Review Platform",
+    description="""
+    DevFlow AI is a Multi-Agent Autonomous Software Development
+    and Code Review Platform.
+
+    It helps automate software development workflows using AI agents.
+
+    Current capabilities:
+    - Task creation and management
+    - Task status tracking
+    - API key authentication
+    - Centralized error handling
+    """,
     version="0.1.0",
+    openapi_tags=[
+        {
+            "name": "General",
+            "description": "Application information and health checks.",
+        },
+        {
+            "name": "Task Management",
+            "description": "Create, retrieve, update, and delete development tasks.",
+        },
+    ],
 )
 
 register_exception_handlers(app)
@@ -56,7 +77,12 @@ async def log_requests(request: Request, call_next):
 task_store: dict[UUID, TaskResponse] = {}
 
 
-@app.get("/")
+@app.get(
+    "/",
+    tags=["General"],
+    summary="Get application information",
+    description="Returns the application name, welcome message, and version.",
+)
 def root():
     return {
         "message": "Welcome to DevFlow AI",
@@ -65,7 +91,12 @@ def root():
     }
 
 
-@app.get("/health")
+@app.get(
+    "/health",
+    tags=["General"],
+    summary="Check application health",
+    description="Checks whether the DevFlow AI API is running.",
+)
 def health_check():
     return {
         "status": "healthy",
@@ -75,6 +106,15 @@ def health_check():
 
 @app.post(
     "/tasks",
+    tags=["Task Management"],
+    summary="Create a new development task",
+    description="""
+    Creates a new development task for the AI agent workflow.
+
+    Every new task is assigned a unique ID and starts with pending status.
+
+    Requires a valid API key in the X-API-Key header.
+    """,
     response_model=TaskResponse,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(verify_api_key)],
@@ -82,10 +122,6 @@ def health_check():
         401: {
             "model": ErrorResponse,
             "description": "Missing or invalid API key.",
-        },
-        404: {
-            "model": ErrorResponse,
-            "description": "Task not found.",
         },
         422: {
             "model": ErrorResponse,
@@ -111,16 +147,21 @@ def create_task(task: TaskCreateRequest):
 
 @app.get(
     "/tasks",
+    tags=["Task Management"],
+    summary="Get all development tasks",
+    description="""
+    Returns a list of development tasks.
+
+    Supports pagination using skip and limit query parameters.
+
+    Requires a valid API key in the X-API-Key header.
+    """,
     response_model=list[TaskResponse],
     dependencies=[Depends(verify_api_key)],
     responses={
         401: {
             "model": ErrorResponse,
             "description": "Missing or invalid API key.",
-        },
-        404: {
-            "model": ErrorResponse,
-            "description": "Task not found.",
         },
         422: {
             "model": ErrorResponse,
@@ -129,8 +170,19 @@ def create_task(task: TaskCreateRequest):
     },
 )
 def get_all_tasks(
-    skip: int = Query(default=0, ge=0),
-    limit: int = Query(default=10, ge=1, le=100),
+    skip: int = Query(
+        default=0,
+        ge=0,
+        description="Number of tasks to skip.",
+        examples=[0],
+    ),
+    limit: int = Query(
+        default=10,
+        ge=1,
+        le=100,
+        description="Maximum number of tasks to return.",
+        examples=[10],
+    ),
 ):
     tasks = list(task_store.values())
 
@@ -139,6 +191,13 @@ def get_all_tasks(
 
 @app.get(
     "/tasks/{task_id}",
+    tags=["Task Management"],
+    summary="Get a task by ID",
+    description="""
+    Retrieves the details of a specific development task using its unique ID.
+
+    Requires a valid API key in the X-API-Key header.
+    """,
     response_model=TaskResponse,
     dependencies=[Depends(verify_api_key)],
     responses={
@@ -152,7 +211,7 @@ def get_all_tasks(
         },
         422: {
             "model": ErrorResponse,
-            "description": "Request validation failed.",
+            "description": "Invalid task ID.",
         },
     },
 )
@@ -170,6 +229,19 @@ def get_task(task_id: UUID):
 
 @app.patch(
     "/tasks/{task_id}/status",
+    tags=["Task Management"],
+    summary="Update task status",
+    description="""
+    Updates the status of an existing development task.
+
+    Allowed statuses:
+    - pending
+    - analyzing
+    - completed
+    - failed
+
+    Requires a valid API key in the X-API-Key header.
+    """,
     response_model=TaskResponse,
     dependencies=[Depends(verify_api_key)],
     responses={
@@ -183,7 +255,7 @@ def get_task(task_id: UUID):
         },
         422: {
             "model": ErrorResponse,
-            "description": "Request validation failed.",
+            "description": "Invalid task ID or status.",
         },
     },
 )
@@ -203,6 +275,15 @@ def update_task_status(task_id: UUID, update: TaskStatusUpdate):
 
 @app.delete(
     "/tasks/{task_id}",
+    tags=["Task Management"],
+    summary="Delete a development task",
+    description="""
+    Permanently deletes a development task using its unique ID.
+
+    Returns HTTP 204 when the task is successfully deleted.
+
+    Requires a valid API key in the X-API-Key header.
+    """,
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(verify_api_key)],
     responses={
@@ -216,7 +297,7 @@ def update_task_status(task_id: UUID, update: TaskStatusUpdate):
         },
         422: {
             "model": ErrorResponse,
-            "description": "Request validation failed.",
+            "description": "Invalid task ID.",
         },
     },
 )
