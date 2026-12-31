@@ -1,20 +1,31 @@
 import logging
 import time
-from datetime import datetime, timezone
-from uuid import UUID, uuid4
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.core.exception_handlers import register_exception_handlers
 from app.core.logging_config import configure_logging
 from app.core.security import verify_api_key
+from app.database.connection import get_db
+from app.database.init_db import init_db
 from app.schemas.error import ErrorResponse
 from app.schemas.task import TaskCreateRequest, TaskResponse, TaskStatusUpdate
+from app.services import task_service
 
 configure_logging()
 
 logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    logger.info("Database initialized successfully.")
+    yield
+
 
 app = FastAPI(
     title=settings.app_name,
@@ -29,6 +40,7 @@ app = FastAPI(
     - Task status tracking
     - API key authentication
     - Centralized error handling
+    - SQLite database persistence
     """,
     version="0.1.0",
     openapi_tags=[
@@ -41,6 +53,7 @@ app = FastAPI(
             "description": "Create, retrieve, update, and delete development tasks.",
         },
     ],
+    lifespan=lifespan,
 )
 
 register_exception_handlers(app)
@@ -74,9 +87,6 @@ async def log_requests(request: Request, call_next):
         raise
 
 
-task_store: dict[UUID, TaskResponse] = {}
-
-
 @app.get(
     "/",
     tags=["General"],
@@ -108,13 +118,7 @@ def health_check():
     "/tasks",
     tags=["Task Management"],
     summary="Create a new development task",
-    description="""
-    Creates a new development task for the AI agent workflow.
-
-    Every new task is assigned a unique ID and starts with pending status.
-
-    Requires a valid API key in the X-API-Key header.
-    """,
+    description="Creates a development task with pending status.",
     response_model=TaskResponse,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(verify_api_key)],
@@ -129,33 +133,18 @@ def health_check():
         },
     },
 )
-def create_task(task: TaskCreateRequest):
-    new_task = TaskResponse(
-        id=uuid4(),
-        title=task.title,
-        description=task.description,
-        repository_url=task.repository_url,
-        issue_url=task.issue_url,
-        status="pending",
-        created_at=datetime.now(timezone.utc),
-    )
-
-    task_store[new_task.id] = new_task
-
-    return new_task
+def create_task(
+    task: TaskCreateRequest,
+    db: Session = Depends(get_db),
+):
+    return task_service.create_task(db, task)
 
 
 @app.get(
     "/tasks",
     tags=["Task Management"],
     summary="Get all development tasks",
-    description="""
-    Returns a list of development tasks.
-
-    Supports pagination using skip and limit query parameters.
-
-    Requires a valid API key in the X-API-Key header.
-    """,
+    description="Returns development tasks with pagination.",
     response_model=list[TaskResponse],
     dependencies=[Depends(verify_api_key)],
     responses={
@@ -170,34 +159,23 @@ def create_task(task: TaskCreateRequest):
     },
 )
 def get_all_tasks(
-    skip: int = Query(
-        default=0,
-        ge=0,
-        description="Number of tasks to skip.",
-        examples=[0],
-    ),
+    skip: int = Query(default=0, ge=0, description="Number of tasks to skip."),
     limit: int = Query(
         default=10,
         ge=1,
         le=100,
         description="Maximum number of tasks to return.",
-        examples=[10],
     ),
+    db: Session = Depends(get_db),
 ):
-    tasks = list(task_store.values())
-
-    return tasks[skip : skip + limit]
+    return task_service.get_all_tasks(db, skip, limit)
 
 
 @app.get(
     "/tasks/{task_id}",
     tags=["Task Management"],
     summary="Get a task by ID",
-    description="""
-    Retrieves the details of a specific development task using its unique ID.
-
-    Requires a valid API key in the X-API-Key header.
-    """,
+    description="Retrieves a development task using its unique ID.",
     response_model=TaskResponse,
     dependencies=[Depends(verify_api_key)],
     responses={
@@ -215,8 +193,13 @@ def get_all_tasks(
         },
     },
 )
-def get_task(task_id: UUID):
-    task = task_store.get(task_id)
+def get_task(
+    task_id: str,
+    db: Session = Depends(get_db),
+):
+    from uuid import UUID
+
+    task = task_service.get_task(db, UUID(task_id))
 
     if task is None:
         raise HTTPException(
@@ -231,17 +214,7 @@ def get_task(task_id: UUID):
     "/tasks/{task_id}/status",
     tags=["Task Management"],
     summary="Update task status",
-    description="""
-    Updates the status of an existing development task.
-
-    Allowed statuses:
-    - pending
-    - analyzing
-    - completed
-    - failed
-
-    Requires a valid API key in the X-API-Key header.
-    """,
+    description="Updates the status of an existing development task.",
     response_model=TaskResponse,
     dependencies=[Depends(verify_api_key)],
     responses={
@@ -259,8 +232,14 @@ def get_task(task_id: UUID):
         },
     },
 )
-def update_task_status(task_id: UUID, update: TaskStatusUpdate):
-    task = task_store.get(task_id)
+def update_task_status(
+    task_id: str,
+    update: TaskStatusUpdate,
+    db: Session = Depends(get_db),
+):
+    from uuid import UUID
+
+    task = task_service.get_task(db, UUID(task_id))
 
     if task is None:
         raise HTTPException(
@@ -268,22 +247,14 @@ def update_task_status(task_id: UUID, update: TaskStatusUpdate):
             detail="Task not found",
         )
 
-    task.status = update.status
-
-    return task
+    return task_service.update_task_status(db, task, update)
 
 
 @app.delete(
     "/tasks/{task_id}",
     tags=["Task Management"],
     summary="Delete a development task",
-    description="""
-    Permanently deletes a development task using its unique ID.
-
-    Returns HTTP 204 when the task is successfully deleted.
-
-    Requires a valid API key in the X-API-Key header.
-    """,
+    description="Permanently deletes a development task using its ID.",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(verify_api_key)],
     responses={
@@ -301,8 +272,13 @@ def update_task_status(task_id: UUID, update: TaskStatusUpdate):
         },
     },
 )
-def delete_task(task_id: UUID):
-    task = task_store.get(task_id)
+def delete_task(
+    task_id: str,
+    db: Session = Depends(get_db),
+):
+    from uuid import UUID
+
+    task = task_service.get_task(db, UUID(task_id))
 
     if task is None:
         raise HTTPException(
@@ -310,6 +286,6 @@ def delete_task(task_id: UUID):
             detail="Task not found",
         )
 
-    del task_store[task_id]
+    task_service.delete_task(db, task)
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)

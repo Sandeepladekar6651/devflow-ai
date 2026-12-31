@@ -9,6 +9,9 @@ venv/
 .env
 .env.*
 
+# Database files
+*.db
+
 # Keep example configuration
 !.env.example
 

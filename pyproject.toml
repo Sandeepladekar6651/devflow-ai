@@ -10,6 +10,7 @@ select = [
     "I",   # Import sorting
     "B",   # Common bugs
 ]
+ignore = ["B008"]  # FastAPI uses Depends() in function parameters
 
 [tool.ruff.format]
 quote-style = "double"
