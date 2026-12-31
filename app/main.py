@@ -9,6 +9,7 @@ from app.config import settings
 from app.core.exception_handlers import register_exception_handlers
 from app.core.logging_config import configure_logging
 from app.core.security import verify_api_key
+from app.schemas.error import ErrorResponse
 from app.schemas.task import TaskCreateRequest, TaskResponse, TaskStatusUpdate
 
 configure_logging()
@@ -77,6 +78,20 @@ def health_check():
     response_model=TaskResponse,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(verify_api_key)],
+    responses={
+        401: {
+            "model": ErrorResponse,
+            "description": "Missing or invalid API key.",
+        },
+        404: {
+            "model": ErrorResponse,
+            "description": "Task not found.",
+        },
+        422: {
+            "model": ErrorResponse,
+            "description": "Request validation failed.",
+        },
+    },
 )
 def create_task(task: TaskCreateRequest):
     new_task = TaskResponse(
@@ -98,6 +113,20 @@ def create_task(task: TaskCreateRequest):
     "/tasks",
     response_model=list[TaskResponse],
     dependencies=[Depends(verify_api_key)],
+    responses={
+        401: {
+            "model": ErrorResponse,
+            "description": "Missing or invalid API key.",
+        },
+        404: {
+            "model": ErrorResponse,
+            "description": "Task not found.",
+        },
+        422: {
+            "model": ErrorResponse,
+            "description": "Request validation failed.",
+        },
+    },
 )
 def get_all_tasks(
     skip: int = Query(default=0, ge=0),
@@ -112,6 +141,20 @@ def get_all_tasks(
     "/tasks/{task_id}",
     response_model=TaskResponse,
     dependencies=[Depends(verify_api_key)],
+    responses={
+        401: {
+            "model": ErrorResponse,
+            "description": "Missing or invalid API key.",
+        },
+        404: {
+            "model": ErrorResponse,
+            "description": "Task not found.",
+        },
+        422: {
+            "model": ErrorResponse,
+            "description": "Request validation failed.",
+        },
+    },
 )
 def get_task(task_id: UUID):
     task = task_store.get(task_id)
@@ -129,6 +172,20 @@ def get_task(task_id: UUID):
     "/tasks/{task_id}/status",
     response_model=TaskResponse,
     dependencies=[Depends(verify_api_key)],
+    responses={
+        401: {
+            "model": ErrorResponse,
+            "description": "Missing or invalid API key.",
+        },
+        404: {
+            "model": ErrorResponse,
+            "description": "Task not found.",
+        },
+        422: {
+            "model": ErrorResponse,
+            "description": "Request validation failed.",
+        },
+    },
 )
 def update_task_status(task_id: UUID, update: TaskStatusUpdate):
     task = task_store.get(task_id)
@@ -148,6 +205,20 @@ def update_task_status(task_id: UUID, update: TaskStatusUpdate):
     "/tasks/{task_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(verify_api_key)],
+    responses={
+        401: {
+            "model": ErrorResponse,
+            "description": "Missing or invalid API key.",
+        },
+        404: {
+            "model": ErrorResponse,
+            "description": "Task not found.",
+        },
+        422: {
+            "model": ErrorResponse,
+            "description": "Request validation failed.",
+        },
+    },
 )
 def delete_task(task_id: UUID):
     task = task_store.get(task_id)
