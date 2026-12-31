@@ -9,6 +9,7 @@ def test_valid_configuration(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "ollama")
     monkeypatch.setenv("OLLAMA_MODEL", "llama3.2:3b")
     monkeypatch.setenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    monkeypatch.setenv("API_KEY", "test-secret-key")
 
     settings = Settings()
 
@@ -64,4 +65,11 @@ def test_unsupported_url_scheme(monkeypatch):
     monkeypatch.setenv("OLLAMA_BASE_URL", "ftp://localhost")
 
     with pytest.raises(ValueError, match="must use HTTP or HTTPS"):
+        Settings()
+
+
+def test_empty_api_key(monkeypatch):
+    monkeypatch.setenv("API_KEY", " ")
+
+    with pytest.raises(ValueError, match="API_KEY cannot be empty"):
         Settings()

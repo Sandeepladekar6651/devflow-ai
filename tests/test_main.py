@@ -1,6 +1,9 @@
 from fastapi.testclient import TestClient
 
+from app.config import settings
 from app.main import app
+
+API_HEADERS = {"X-API-Key": settings.api_key}
 
 client = TestClient(app)
 
@@ -42,6 +45,7 @@ def test_create_task():
             "description": "Add user login functionality to the application.",
             "repository_url": "https://github.com/example/project",
         },
+        headers=API_HEADERS,
     )
 
     assert response.status_code == 201
@@ -62,6 +66,7 @@ def test_create_task_with_invalid_title():
             "description": "Add user login functionality.",
             "repository_url": "https://github.com/example/project",
         },
+        headers=API_HEADERS,
     )
 
     assert response.status_code == 422
@@ -78,6 +83,7 @@ def test_create_task_with_invalid_repository_url():
             "description": "Add user login functionality.",
             "repository_url": "invalid-url",
         },
+        headers=API_HEADERS,
     )
 
     assert response.status_code == 422
@@ -94,9 +100,10 @@ def test_get_all_tasks():
             "description": "Add user login functionality.",
             "repository_url": "https://github.com/example/project",
         },
+        headers=API_HEADERS,
     )
 
-    response = client.get("/tasks")
+    response = client.get("/tasks", headers=API_HEADERS)
 
     assert response.status_code == 200
     assert isinstance(response.json(), list)
@@ -111,11 +118,12 @@ def test_get_task_by_id():
             "description": "Add search functionality to the application.",
             "repository_url": "https://github.com/example/project",
         },
+        headers=API_HEADERS,
     )
 
     task_id = create_response.json()["id"]
 
-    response = client.get(f"/tasks/{task_id}")
+    response = client.get(f"/tasks/{task_id}", headers=API_HEADERS)
 
     assert response.status_code == 200
     assert response.json()["id"] == task_id
@@ -123,7 +131,10 @@ def test_get_task_by_id():
 
 
 def test_get_nonexistent_task():
-    response = client.get("/tasks/00000000-0000-0000-0000-000000000000")
+    response = client.get(
+        "/tasks/00000000-0000-0000-0000-000000000000",
+        headers=API_HEADERS,
+    )
 
     assert response.status_code == 404
     assert response.json()["success"] is False
@@ -138,6 +149,7 @@ def test_update_task_status():
             "description": "Add user login functionality.",
             "repository_url": "https://github.com/example/project",
         },
+        headers=API_HEADERS,
     )
 
     task_id = create_response.json()["id"]
@@ -145,6 +157,7 @@ def test_update_task_status():
     response = client.patch(
         f"/tasks/{task_id}/status",
         json={"status": "analyzing"},
+        headers=API_HEADERS,
     )
 
     assert response.status_code == 200
@@ -159,6 +172,7 @@ def test_update_task_with_invalid_status():
             "description": "Add user login functionality.",
             "repository_url": "https://github.com/example/project",
         },
+        headers=API_HEADERS,
     )
 
     task_id = create_response.json()["id"]
@@ -166,6 +180,7 @@ def test_update_task_with_invalid_status():
     response = client.patch(
         f"/tasks/{task_id}/status",
         json={"status": "in_progress"},
+        headers=API_HEADERS,
     )
 
     assert response.status_code == 422
@@ -178,6 +193,7 @@ def test_update_nonexistent_task_status():
     response = client.patch(
         "/tasks/00000000-0000-0000-0000-000000000000/status",
         json={"status": "completed"},
+        headers=API_HEADERS,
     )
 
     assert response.status_code == 404
@@ -193,22 +209,32 @@ def test_delete_task():
             "description": "Add user login functionality.",
             "repository_url": "https://github.com/example/project",
         },
+        headers=API_HEADERS,
     )
 
     task_id = create_response.json()["id"]
 
-    response = client.delete(f"/tasks/{task_id}")
+    response = client.delete(
+        f"/tasks/{task_id}",
+        headers=API_HEADERS,
+    )
 
     assert response.status_code == 204
     assert response.content == b""
 
-    get_response = client.get(f"/tasks/{task_id}")
+    get_response = client.get(
+        f"/tasks/{task_id}",
+        headers=API_HEADERS,
+    )
 
     assert get_response.status_code == 404
 
 
 def test_delete_nonexistent_task():
-    response = client.delete("/tasks/00000000-0000-0000-0000-000000000000")
+    response = client.delete(
+        "/tasks/00000000-0000-0000-0000-000000000000",
+        headers=API_HEADERS,
+    )
 
     assert response.status_code == 404
     assert response.json()["success"] is False
@@ -224,10 +250,17 @@ def test_get_tasks_with_pagination():
                 "description": "Implement a new application feature.",
                 "repository_url": "https://github.com/example/project",
             },
+            headers=API_HEADERS,
         )
 
-    first_page = client.get("/tasks?skip=0&limit=2")
-    second_page = client.get("/tasks?skip=2&limit=2")
+    first_page = client.get(
+        "/tasks?skip=0&limit=2",
+        headers=API_HEADERS,
+    )
+    second_page = client.get(
+        "/tasks?skip=2&limit=2",
+        headers=API_HEADERS,
+    )
 
     assert first_page.status_code == 200
     assert second_page.status_code == 200
@@ -242,6 +275,38 @@ def test_get_tasks_with_pagination():
 
 
 def test_get_tasks_with_invalid_pagination():
-    response = client.get("/tasks?skip=-1")
+    response = client.get(
+        "/tasks?skip=-1",
+        headers=API_HEADERS,
+    )
 
     assert response.status_code == 422
+
+
+# API authentication tests
+
+
+def test_task_endpoint_without_api_key():
+    response = client.get("/tasks")
+
+    assert response.status_code == 401
+    assert response.json()["error"]["message"] == "Missing API key."
+
+
+def test_task_endpoint_with_invalid_api_key():
+    response = client.get(
+        "/tasks",
+        headers={"X-API-Key": "invalid-api-key"},
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["message"] == "Invalid API key."
+
+
+def test_task_endpoint_with_valid_api_key():
+    response = client.get(
+        "/tasks",
+        headers=API_HEADERS,
+    )
+
+    assert response.status_code == 200

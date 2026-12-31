@@ -12,6 +12,8 @@ class Settings:
 
         self.app_env = os.getenv("APP_ENV", "development")
 
+        self.api_key = os.getenv("API_KEY", "").strip()
+
         self.ollama_base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 
         self.ollama_model = os.getenv("OLLAMA_MODEL", "llama3.2:3b")
@@ -26,6 +28,9 @@ class Settings:
 
         if not self.app_env.strip():
             raise ValueError("APP_ENV cannot be empty.")
+
+        if not self.api_key:
+            raise ValueError("API_KEY cannot be empty.")
 
         if self.llm_provider != "ollama":
             raise ValueError("Currently, only the Ollama provider is supported.")

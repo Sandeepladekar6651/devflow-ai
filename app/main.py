@@ -3,17 +3,17 @@ import time
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 
 from app.config import settings
 from app.core.exception_handlers import register_exception_handlers
 from app.core.logging_config import configure_logging
+from app.core.security import verify_api_key
 from app.schemas.task import TaskCreateRequest, TaskResponse, TaskStatusUpdate
 
 configure_logging()
 
 logger = logging.getLogger(__name__)
-
 
 app = FastAPI(
     title=settings.app_name,
@@ -76,6 +76,7 @@ def health_check():
     "/tasks",
     response_model=TaskResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verify_api_key)],
 )
 def create_task(task: TaskCreateRequest):
     new_task = TaskResponse(
@@ -93,7 +94,11 @@ def create_task(task: TaskCreateRequest):
     return new_task
 
 
-@app.get("/tasks", response_model=list[TaskResponse])
+@app.get(
+    "/tasks",
+    response_model=list[TaskResponse],
+    dependencies=[Depends(verify_api_key)],
+)
 def get_all_tasks(
     skip: int = Query(default=0, ge=0),
     limit: int = Query(default=10, ge=1, le=100),
@@ -103,7 +108,11 @@ def get_all_tasks(
     return tasks[skip : skip + limit]
 
 
-@app.get("/tasks/{task_id}", response_model=TaskResponse)
+@app.get(
+    "/tasks/{task_id}",
+    response_model=TaskResponse,
+    dependencies=[Depends(verify_api_key)],
+)
 def get_task(task_id: UUID):
     task = task_store.get(task_id)
 
@@ -116,7 +125,11 @@ def get_task(task_id: UUID):
     return task
 
 
-@app.patch("/tasks/{task_id}/status", response_model=TaskResponse)
+@app.patch(
+    "/tasks/{task_id}/status",
+    response_model=TaskResponse,
+    dependencies=[Depends(verify_api_key)],
+)
 def update_task_status(task_id: UUID, update: TaskStatusUpdate):
     task = task_store.get(task_id)
 
@@ -134,6 +147,7 @@ def update_task_status(task_id: UUID, update: TaskStatusUpdate):
 @app.delete(
     "/tasks/{task_id}",
     status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(verify_api_key)],
 )
 def delete_task(task_id: UUID):
     task = task_store.get(task_id)
