@@ -1,5 +1,5 @@
 from app.database.connection import Base, engine
-from app.database.models import Task  # noqa: F401
+from app.database.models import Task, TaskExecution  # noqa: F401
 
 
 def init_db():

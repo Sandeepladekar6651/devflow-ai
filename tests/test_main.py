@@ -1,7 +1,9 @@
 from fastapi.testclient import TestClient
 
 from app.config import settings
+from app.database.connection import get_db
 from app.main import app
+from app.services import execution_service
 
 API_HEADERS = {"X-API-Key": settings.api_key}
 
@@ -310,3 +312,90 @@ def test_task_endpoint_with_valid_api_key():
     )
 
     assert response.status_code == 200
+
+
+# Task execution history API tests
+
+
+def test_get_task_execution_history():
+    create_response = client.post(
+        "/tasks",
+        json={
+            "title": "Implement login feature",
+            "description": "Add user login functionality.",
+            "repository_url": "https://github.com/example/project",
+        },
+        headers=API_HEADERS,
+    )
+
+    task_id = create_response.json()["id"]
+
+    db_generator = app.dependency_overrides[get_db]()
+    db = next(db_generator)
+
+    try:
+        first = execution_service.create_execution(db, task_id)
+        execution_service.fail_execution(db, first, "Tests failed")
+
+        second = execution_service.create_execution(db, task_id)
+        execution_service.complete_execution(db, second)
+    finally:
+        db_generator.close()
+
+    response = client.get(
+        f"/tasks/{task_id}/executions",
+        headers=API_HEADERS,
+    )
+
+    assert response.status_code == 200
+
+    executions = response.json()
+
+    assert len(executions) == 2
+    assert executions[0]["attempt_number"] == 1
+    assert executions[0]["status"] == "failed"
+    assert executions[0]["error_message"] == "Tests failed"
+
+    assert executions[1]["attempt_number"] == 2
+    assert executions[1]["status"] == "completed"
+    assert executions[1]["error_message"] is None
+
+
+def test_get_empty_task_execution_history():
+    create_response = client.post(
+        "/tasks",
+        json={
+            "title": "Implement search feature",
+            "description": "Add search functionality.",
+            "repository_url": "https://github.com/example/project",
+        },
+        headers=API_HEADERS,
+    )
+
+    task_id = create_response.json()["id"]
+
+    response = client.get(
+        f"/tasks/{task_id}/executions",
+        headers=API_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_get_nonexistent_task_execution_history():
+    response = client.get(
+        "/tasks/00000000-0000-0000-0000-000000000000/executions",
+        headers=API_HEADERS,
+    )
+
+    assert response.status_code == 404
+    assert response.json()["success"] is False
+    assert response.json()["error"]["message"] == "Task not found"
+
+
+def test_task_execution_history_without_api_key():
+    response = client.get("/tasks/00000000-0000-0000-0000-000000000000/executions")
+
+    assert response.status_code == 401
+    assert response.json()["error"]["message"] == "Missing API key."

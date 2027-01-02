@@ -1,6 +1,7 @@
 import logging
 import time
 from contextlib import asynccontextmanager
+from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from sqlalchemy.orm import Session
@@ -12,8 +13,9 @@ from app.core.security import verify_api_key
 from app.database.connection import get_db
 from app.database.init_db import init_db
 from app.schemas.error import ErrorResponse
+from app.schemas.execution import ExecutionResponse
 from app.schemas.task import TaskCreateRequest, TaskResponse, TaskStatusUpdate
-from app.services import task_service
+from app.services import execution_service, task_service
 
 configure_logging()
 
@@ -38,6 +40,7 @@ app = FastAPI(
     Current capabilities:
     - Task creation and management
     - Task status tracking
+    - Task execution history
     - API key authentication
     - Centralized error handling
     - SQLite database persistence
@@ -50,7 +53,10 @@ app = FastAPI(
         },
         {
             "name": "Task Management",
-            "description": "Create, retrieve, update, and delete development tasks.",
+            "description": (
+                "Create, retrieve, update, and delete development tasks, "
+                "and view their execution history."
+            ),
         },
     ],
     lifespan=lifespan,
@@ -194,12 +200,10 @@ def get_all_tasks(
     },
 )
 def get_task(
-    task_id: str,
+    task_id: UUID,
     db: Session = Depends(get_db),
 ):
-    from uuid import UUID
-
-    task = task_service.get_task(db, UUID(task_id))
+    task = task_service.get_task(db, task_id)
 
     if task is None:
         raise HTTPException(
@@ -233,13 +237,11 @@ def get_task(
     },
 )
 def update_task_status(
-    task_id: str,
+    task_id: UUID,
     update: TaskStatusUpdate,
     db: Session = Depends(get_db),
 ):
-    from uuid import UUID
-
-    task = task_service.get_task(db, UUID(task_id))
+    task = task_service.get_task(db, task_id)
 
     if task is None:
         raise HTTPException(
@@ -273,12 +275,10 @@ def update_task_status(
     },
 )
 def delete_task(
-    task_id: str,
+    task_id: UUID,
     db: Session = Depends(get_db),
 ):
-    from uuid import UUID
-
-    task = task_service.get_task(db, UUID(task_id))
+    task = task_service.get_task(db, task_id)
 
     if task is None:
         raise HTTPException(
@@ -289,3 +289,40 @@ def delete_task(
     task_service.delete_task(db, task)
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@app.get(
+    "/tasks/{task_id}/executions",
+    tags=["Task Management"],
+    response_model=list[ExecutionResponse],
+    summary="Get task execution history",
+    description="Retrieves all execution attempts for a specific task.",
+    dependencies=[Depends(verify_api_key)],
+    responses={
+        401: {
+            "model": ErrorResponse,
+            "description": "Missing or invalid API key.",
+        },
+        404: {
+            "model": ErrorResponse,
+            "description": "Task not found.",
+        },
+        422: {
+            "model": ErrorResponse,
+            "description": "Invalid task ID.",
+        },
+    },
+)
+def get_task_execution_history(
+    task_id: UUID,
+    db: Session = Depends(get_db),
+):
+    task = task_service.get_task(db, task_id)
+
+    if task is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Task not found",
+        )
+
+    return execution_service.get_task_executions(db, str(task_id))
