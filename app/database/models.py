@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.connection import Base
@@ -67,5 +67,15 @@ class TaskExecution(Base):
 
     error_message: Mapped[str | None] = mapped_column(
         Text,
+        nullable=True,
+    )
+
+    output: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True,
+    )
+
+    duration_seconds: Mapped[float | None] = mapped_column(
+        Float,
         nullable=True,
     )

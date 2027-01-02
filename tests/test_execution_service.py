@@ -51,16 +51,25 @@ def test_create_execution():
     assert execution.task_id == task.id
     assert execution.attempt_number == 1
     assert execution.status == "running"
+    assert execution.output is None
+    assert execution.duration_seconds is None
 
 
 def test_complete_execution():
     task = create_test_task()
     execution = execution_service.create_execution(db, task.id)
 
-    result = execution_service.complete_execution(db, execution)
+    result = execution_service.complete_execution(
+        db,
+        execution,
+        output="Code generated successfully",
+    )
 
     assert result.status == "completed"
     assert result.completed_at is not None
+    assert result.output == "Code generated successfully"
+    assert result.duration_seconds is not None
+    assert result.duration_seconds >= 0
 
 
 def test_fail_execution():
@@ -71,11 +80,15 @@ def test_fail_execution():
         db,
         execution,
         "Tests failed",
+        output="Test execution stopped",
     )
 
     assert result.status == "failed"
     assert result.error_message == "Tests failed"
     assert result.completed_at is not None
+    assert result.output == "Test execution stopped"
+    assert result.duration_seconds is not None
+    assert result.duration_seconds >= 0
 
 
 def test_execution_attempt_numbers():

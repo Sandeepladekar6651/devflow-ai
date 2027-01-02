@@ -1,4 +1,3 @@
-
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -55,6 +54,8 @@ def test_start_workflow():
         assert execution.attempt_number == 1
         assert execution.status == "running"
         assert execution.completed_at is None
+        assert execution.output is None
+        assert execution.duration_seconds is None
 
     finally:
         db.close()
@@ -67,10 +68,17 @@ def test_complete_workflow():
         task = create_test_task(db)
         execution = workflow_service.start_workflow(db, task.id)
 
-        result = workflow_service.complete_workflow(db, execution)
+        result = workflow_service.complete_workflow(
+            db,
+            execution,
+            output="Workflow completed successfully",
+        )
 
         assert result.status == "completed"
         assert result.completed_at is not None
+        assert result.output == "Workflow completed successfully"
+        assert result.duration_seconds is not None
+        assert result.duration_seconds >= 0
 
     finally:
         db.close()
@@ -87,11 +95,15 @@ def test_fail_workflow():
             db,
             execution,
             "Agent execution failed",
+            output="Agent stopped during testing",
         )
 
         assert result.status == "failed"
         assert result.completed_at is not None
         assert result.error_message == "Agent execution failed"
+        assert result.output == "Agent stopped during testing"
+        assert result.duration_seconds is not None
+        assert result.duration_seconds >= 0
 
     finally:
         db.close()

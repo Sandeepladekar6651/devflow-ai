@@ -335,10 +335,19 @@ def test_get_task_execution_history():
 
     try:
         first = execution_service.create_execution(db, task_id)
-        execution_service.fail_execution(db, first, "Tests failed")
+        execution_service.fail_execution(
+            db,
+            first,
+            "Tests failed",
+            output="Test execution stopped",
+        )
 
         second = execution_service.create_execution(db, task_id)
-        execution_service.complete_execution(db, second)
+        execution_service.complete_execution(
+            db,
+            second,
+            output="Code completed successfully",
+        )
     finally:
         db_generator.close()
 
@@ -352,13 +361,22 @@ def test_get_task_execution_history():
     executions = response.json()
 
     assert len(executions) == 2
+
+    # First execution: failed
     assert executions[0]["attempt_number"] == 1
     assert executions[0]["status"] == "failed"
     assert executions[0]["error_message"] == "Tests failed"
+    assert executions[0]["output"] == "Test execution stopped"
+    assert executions[0]["duration_seconds"] is not None
+    assert executions[0]["duration_seconds"] >= 0
 
+    # Second execution: completed
     assert executions[1]["attempt_number"] == 2
     assert executions[1]["status"] == "completed"
     assert executions[1]["error_message"] is None
+    assert executions[1]["output"] == "Code completed successfully"
+    assert executions[1]["duration_seconds"] is not None
+    assert executions[1]["duration_seconds"] >= 0
 
 
 def test_get_empty_task_execution_history():
@@ -399,7 +417,6 @@ def test_task_execution_history_without_api_key():
 
     assert response.status_code == 401
     assert response.json()["error"]["message"] == "Missing API key."
-
 
 
 # Start task execution API tests
