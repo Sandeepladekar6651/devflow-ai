@@ -15,7 +15,7 @@ from app.database.init_db import init_db
 from app.schemas.error import ErrorResponse
 from app.schemas.execution import ExecutionResponse
 from app.schemas.task import TaskCreateRequest, TaskResponse, TaskStatusUpdate
-from app.services import execution_service, task_service
+from app.services import execution_service, task_service, workflow_service
 
 configure_logging()
 
@@ -326,3 +326,41 @@ def get_task_execution_history(
         )
 
     return execution_service.get_task_executions(db, str(task_id))
+
+
+@app.post(
+    "/tasks/{task_id}/execute",
+    tags=["Task Management"],
+    response_model=ExecutionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Start task execution",
+    description="Creates a new execution attempt for an existing task.",
+    dependencies=[Depends(verify_api_key)],
+    responses={
+        401: {
+            "model": ErrorResponse,
+            "description": "Missing or invalid API key.",
+        },
+        404: {
+            "model": ErrorResponse,
+            "description": "Task not found.",
+        },
+        422: {
+            "model": ErrorResponse,
+            "description": "Invalid task ID.",
+        },
+    },
+)
+def start_task_execution(
+    task_id: UUID,
+    db: Session = Depends(get_db),
+):
+    task = task_service.get_task(db, task_id)
+
+    if task is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Task not found",
+        )
+
+    return workflow_service.start_workflow(db, str(task_id))

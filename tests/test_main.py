@@ -399,3 +399,54 @@ def test_task_execution_history_without_api_key():
 
     assert response.status_code == 401
     assert response.json()["error"]["message"] == "Missing API key."
+
+
+
+# Start task execution API tests
+
+
+def test_start_task_execution():
+    create_response = client.post(
+        "/tasks",
+        json={
+            "title": "Implement login feature",
+            "description": "Add user login functionality.",
+            "repository_url": "https://github.com/example/project",
+        },
+        headers=API_HEADERS,
+    )
+
+    task_id = create_response.json()["id"]
+
+    response = client.post(
+        f"/tasks/{task_id}/execute",
+        headers=API_HEADERS,
+    )
+
+    assert response.status_code == 201
+
+    execution = response.json()
+
+    assert execution["task_id"] == task_id
+    assert execution["attempt_number"] == 1
+    assert execution["status"] == "running"
+    assert execution["completed_at"] is None
+
+
+def test_start_execution_for_nonexistent_task():
+    response = client.post(
+        "/tasks/00000000-0000-0000-0000-000000000000/execute",
+        headers=API_HEADERS,
+    )
+
+    assert response.status_code == 404
+    assert response.json()["error"]["message"] == "Task not found"
+
+
+def test_start_execution_without_api_key():
+    response = client.post(
+        "/tasks/00000000-0000-0000-0000-000000000000/execute",
+    )
+
+    assert response.status_code == 401
+    assert response.json()["error"]["message"] == "Missing API key."
